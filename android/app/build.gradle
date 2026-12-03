@@ -16,17 +16,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    def hasKey = System.getenv('APP_STORE_PASSWORD') != null && file(System.getenv('APP_KEYSTORE_FILE') ?: 'release.jks').exists()
     signingConfigs {
-        app {
-            storeFile file(System.getenv('APP_KEYSTORE_FILE') ?: 'release.jks')
-            storePassword System.getenv('APP_STORE_PASSWORD')
-            keyAlias System.getenv('APP_KEY_ALIAS') ?: 'app'
-            keyPassword System.getenv('APP_KEY_PASSWORD')
+        if (hasKey) {
+            app {
+                storeFile file(System.getenv('APP_KEYSTORE_FILE') ?: 'release.jks')
+                storePassword System.getenv('APP_STORE_PASSWORD')
+                keyAlias System.getenv('APP_KEY_ALIAS') ?: 'app'
+                keyPassword System.getenv('APP_KEY_PASSWORD') ?: System.getenv('APP_STORE_PASSWORD')
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.app
+            if (hasKey) { signingConfig signingConfigs.app }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
