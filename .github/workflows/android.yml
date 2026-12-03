@@ -1,0 +1,82 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor
+        run: npm ci
+
+      - name: Prepare app content
+        run: python3 prepare.py
+
+      - name: Copy content into the Android project
+        run: npx cap sync android
+
+      - name: Restore signing key (from repository secrets)
+        id: key
+        env:
+          KEY_B64: ${{ secrets.APP_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > android/app/release.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No APP_KEYSTORE_B64 secret: building a debug APK. It installs, but each build has a different key, so updates must be installed after uninstalling the old app."
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          APP_STORE_PASSWORD: ${{ secrets.APP_STORE_PASSWORD }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+          APP_KEY_ALIAS: ${{ secrets.APP_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.key.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../app.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../app.apk
+          fi
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp app.apk "out/Rubber-Technology-Training-v1.0.${{ github.run_number }}.apk"
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubber-Technology-Training-APK
+          path: out/*.apk
+
+      - name: Publish as a GitHub release (easy download on a phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Rubber Technology Training build ${{ github.run_number }}
+          files: out/*.apk

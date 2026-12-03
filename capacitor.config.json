@@ -1,0 +1,6 @@
+{
+  "appId": "com.rubbertech.training",
+  "appName": "Rubber Technology Training",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
