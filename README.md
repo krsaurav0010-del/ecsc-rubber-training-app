@@ -2,6 +2,8 @@
 
 The app contains 17 offline training modules (one combined file in `content/training.html`). It works without internet.
 
+Phone design: `shell.html` (home, reader, search and certificate screens) and `reader.css` (phone reading layout applied inside each module). `prepare.py` combines them with the content into `www/index.html` during the build.
+
 ## How the APK is built
 Every push to `main` runs the **Build Android APK** workflow (Actions tab). After about 5–10 minutes:
 - **Releases** (right-hand side of the repository page) has a new release with the APK, the easiest way to download it on a phone; or

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#26231e">
+<title>Rubber Technology Training</title>
+<style>
+:root{--ink:#1d1b18;--muted:#6b645a;--paper:#f6f2ea;--card:#fff;--line:#e6dfd2;--gold:#bfa161;--gold2:#8d6e25;--bar:#26231e;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.view{position:fixed;inset:0;display:none;flex-direction:column}
+.view.on{display:flex}
+/* app bars */
+.appbar{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(var(--safe-t) + 4px) 8px 4px 16px;background:var(--bar);color:#fff}
+.appbar h1{flex:1;margin:0;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .sub{display:block;font-size:.74rem;font-weight:500;color:#d8cdb4;letter-spacing:.02em}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}
+.ib:active{background:rgba(255,255,255,.14)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(84px + var(--safe-b))}
+/* bottom tabs */
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:20;box-shadow:0 -4px 14px rgba(0,0,0,.05)}
+.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;font-size:.74rem;font-weight:600;color:var(--muted)}
+.tabs button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--gold2)}
+.tabs button.on svg{stroke:var(--gold2)}
+body.reading .tabs{display:none}
+/* home */
+.hero{background:linear-gradient(135deg,#2c2823,#17150f);color:#fff;border-radius:20px;padding:18px;display:flex;gap:16px;align-items:center;box-shadow:0 10px 26px rgba(30,20,0,.18)}
+.ring{flex:0 0 auto;width:84px;height:84px;position:relative}
+.ring svg{width:84px;height:84px;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:1.15rem}
+.hero h2{margin:0 0 4px;font-size:1.05rem}
+.hero p{margin:0 0 12px;font-size:.86rem;color:#d8cdb4}
+.go{display:inline-flex;align-items:center;gap:6px;background:var(--gold);color:#1d1b18;font-weight:700;border-radius:12px;padding:10px 14px;font-size:.92rem}
+.lvh{display:flex;align-items:baseline;gap:8px;margin:22px 2px 10px}
+.lvh .chip{font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--c);border-radius:999px;padding:3px 10px}
+.lvh h3{margin:0;font-size:1.02rem}
+.lvh small{display:block;color:var(--muted);font-size:.8rem;font-weight:500}
+.mc{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;padding:13px 14px;margin-bottom:10px}
+.mc:active{background:#faf6ee}
+.mc .num{flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:var(--c);color:#fff;font-weight:800;display:grid;place-items:center;font-size:.95rem}
+.mc .tx{flex:1;min-width:0}
+.mc .tt{font-weight:700;font-size:.98rem;line-height:1.3}
+.mc .ds{color:var(--muted);font-size:.82rem;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mc .meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.76rem;color:var(--muted)}
+.pb{flex:1;height:6px;border-radius:9px;background:#eee7da;overflow:hidden}.pb i{display:block;height:100%;background:var(--c);width:0}
+.badge{font-weight:700;color:#1f6f6b}
+.foot{color:var(--muted);font-size:.78rem;text-align:center;margin:24px 8px 0}
+/* reader */
+#reader .appbar{padding-left:4px}
+#viewer{flex:1;width:100%;border:0;background:var(--paper)}
+.rbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + var(--safe-b))}
+.rbar .nav{width:48px;height:48px;border-radius:14px;background:#f1ebdf;display:grid;place-items:center}
+.rbar .nav:disabled{opacity:.35}
+.rbar .nav svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rbar .where{flex:1;min-width:0;text-align:center;padding:2px 4px;border-radius:12px}
+.rbar .where:active{background:#f6f2ea}
+.rbar .where b{display:block;font-size:.74rem;color:var(--gold2);letter-spacing:.04em}
+.rbar .where span{display:block;font-size:.92rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rprog{height:3px;background:#3a352e}.rprog i{display:block;height:100%;background:var(--gold);width:0;transition:width .3s}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(20,16,10,.45);z-index:40;display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:20px 20px 0 0;max-height:78vh;display:none;flex-direction:column;padding-bottom:var(--safe-b);box-shadow:0 -10px 30px rgba(0,0,0,.2)}
+.sheet.on,.scrim.on{display:flex}
+.sheet .grab{width:42px;height:5px;border-radius:9px;background:#ddd4c4;margin:9px auto 4px}
+.sheet h4{margin:4px 18px 8px;font-size:1rem}
+.sheet .list{overflow-y:auto;padding:0 8px 12px}
+.si{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 10px;border-radius:12px;font-size:.95rem}
+.si.cur{background:#f6efe0;font-weight:700}
+.si .dot{flex:0 0 auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:700;background:#eee7da;color:var(--muted)}
+.si.done .dot{background:#1f6f6b;color:#fff}
+/* search */
+.sbox{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 12px;margin-bottom:12px}
+.sbox input{flex:1;border:0;outline:0;font:inherit;font-size:1rem;padding:13px 0;background:none}
+.res{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px}
+.res .rm{font-size:.74rem;font-weight:700;color:var(--gold2);letter-spacing:.03em}
+.res .rt{font-weight:700;margin:2px 0}
+.res .rx{font-size:.86rem;color:var(--muted)}
+.res mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
+.empty{color:var(--muted);text-align:center;padding:30px 10px;font-size:.92rem}
+/* certificate tab */
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:1.05rem}
+.card p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
+.mrow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #f0eadf;font-size:.88rem}
+.mrow:last-child{border-bottom:0}
+.mrow .ok{color:#1f6f6b;font-weight:700;white-space:nowrap}.mrow .no{color:var(--muted);white-space:nowrap}
+.field{width:100%;font:inherit;font-size:1rem;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:4px 0 10px}
+.btnp{width:100%;background:var(--bar);color:#fff;font-weight:700;border-radius:12px;padding:13px}
+.btnp:disabled{opacity:.4}
+.btng{width:100%;background:var(--gold);color:#1d1b18;font-weight:700;border-radius:12px;padding:13px;margin-top:8px}
+#pcert{display:none;background:#fffdf8;border:8px double var(--gold);border-radius:6px;padding:22px 16px;text-align:center;margin-top:12px}
+#pcert.on{display:block}
+#pcert .k{letter-spacing:.18em;text-transform:uppercase;color:var(--gold2);font-size:.7rem;font-weight:800}
+#pcert h2{font-family:Georgia,serif;font-size:1.35rem;margin:8px 0}
+#pcert .nm{font-family:Georgia,serif;font-size:1.5rem;border-bottom:2px solid var(--gold);display:inline-block;padding:0 18px 3px;margin:8px 0}
+#pcert table{width:100%;border-collapse:collapse;font-size:.74rem;text-align:left;margin:10px 0}
+#pcert td{border-bottom:1px solid #eee5d4;padding:3px 4px}
+@media print{body.pcprint .view,body.pcprint .tabs,body.pcprint .sheet,body.pcprint .scrim{display:none!important}
+  body.pcprint #certView{display:block!important;position:static}body.pcprint #certView>*:not(.scroll){display:none!important}
+  body.pcprint #certView .scroll>*:not(#pcert){display:none!important}body.pcprint #pcert{display:block!important;margin:0}}
+@media (min-width:700px){.scroll{max-width:760px;margin:0 auto;width:100%}}
+</style>
+</head>
+<body>
+<!-- HOME -->
+<section class="view on" id="homeView">
+  <div class="appbar"><h1>Rubber Technology Training<span class="sub">17 modules · works offline</span></h1>
+    <button class="ib" id="hSearch" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div>
+  <div class="scroll" id="homeScroll">
+    <div class="hero"><div class="ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="8"/><circle id="ringC" cx="42" cy="42" r="36" fill="none" stroke="#bfa161" stroke-width="8" stroke-linecap="round" stroke-dasharray="226.2" stroke-dashoffset="226.2"/></svg><b id="ringP">0%</b></div>
+      <div><h2 id="heroT">Start learning</h2><p id="heroS">From what rubber is to tyres, industrial, automotive and medical products.</p><button class="go" id="goBtn">Start Module 1 →</button></div></div>
+    <div id="levels"></div>
+    <p class="foot">Progress is saved on this phone. Values in labs are teaching models; check current standards before use.</p>
+  </div>
+</section>
+<!-- SEARCH -->
+<section class="view" id="searchView">
+  <div class="appbar"><h1>Search</h1></div>
+  <div class="scroll"><div class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b645a" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search all 17 modules" autocomplete="off" enterkeyhint="search"></div><div id="sr"><p class="empty">Type a word, for example <b>silane</b>, <b>compression set</b> or <b>EPDM</b>.</p></div></div>
+</section>
+<!-- CERTIFICATE -->
+<section class="view" id="certView">
+  <div class="appbar"><h1>Certificate</h1></div>
+  <div class="scroll">
+    <div class="card"><h3>Programme certificate</h3><p id="pcNeed">Pass the assessment in all 17 modules to earn it.</p><div class="pb" style="--c:#1f6f6b;height:8px"><i id="pcBar"></i></div></div>
+    <div class="card" id="pcModules"></div>
+    <div class="card"><h3>Your name</h3><input class="field" id="pcName" placeholder="Full name for the certificate"><button class="btnp" id="pcBtn" disabled>Create certificate</button></div>
+    <div id="pcert"><div class="k">Certificate of completion</div><h2>Rubber Technology Training Programme</h2><div style="font-size:.85rem">This certifies that</div><div class="nm" id="pcN"></div><div style="font-size:.85rem">has completed all 17 modules, passing each module assessment after completing every section.</div><table id="pcT"></table><div style="font-size:.85rem">Date: <b id="pcD"></b></div></div>
+    <button class="btng" id="pcPrint" style="display:none">Save certificate as PDF</button>
+  </div>
+</section>
+<!-- READER -->
+<section class="view" id="reader">
+  <div class="appbar"><button class="ib" id="rBack" aria-label="Back to modules"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1 id="rTitle">Module</h1>
+    <button class="ib" id="rPdf" aria-label="Save this module as PDF"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button>
+    <button class="ib" id="rMenu" aria-label="Sections"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div>
+  <div class="rprog"><i id="rProg"></i></div>
+  <iframe id="viewer" title="Module"></iframe>
+  <div class="rbar"><button class="nav" id="rPrev" aria-label="Previous section"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="where" id="rWhere"><b id="rCount">1 / 1</b><span id="rSec">Welcome</span></button>
+    <button class="nav" id="rNext" aria-label="Next section"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
+</section>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"><div class="grab"></div><h4 id="shT">Sections</h4><div class="list" id="shL"></div></div>
+<nav class="tabs" id="tabs">
+  <button data-v="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Modules</button>
+  <button data-v="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</button>
+  <button data-v="cert"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>Certificate</button>
+</nav>
+<script>
+var META=@@META@@;
+var LVT=@@LVT@@;
+var IDX=@@IDX@@;
+var MODS=[
+@@MODS@@
+];
+var LVC={1:'#1f6f6b',2:'#8d6e25',3:'#2c5d8a',4:'#7a3f73',5:'#b04a2a'};
+var MODCSS=@@MODCSS@@;
+(function(){
+var $=function(i){return document.getElementById(i)};
+function ls(k,d){try{var v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}}
+function lsRaw(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function setRaw(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function rs(n){return ls('rubbertech-m'+n+'-v1',{})||{}}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+/* ---------- home ---------- */
+var cards={};
+(function build(){var L=$('levels'),seen={};META.forEach(function(m){
+  if(!seen[m.lv]){seen[m.lv]=1;var h=document.createElement('div');h.className='lvh';h.style.setProperty('--c',LVC[m.lv]);
+    h.innerHTML='<span class="chip">Level '+m.lv+'</span><h3>'+esc(m.lvn)+'<small>'+esc(LVT[m.lv]||'')+'</small></h3>';L.appendChild(h);}
+  var b=document.createElement('button');b.className='mc';b.style.setProperty('--c',LVC[m.lv]);
+  b.innerHTML='<span class="num">'+m.n+'</span><span class="tx"><span class="tt">'+esc(m.t)+'</span><span class="ds">'+esc(m.s)+'</span><span class="meta"><span>'+esc(m.hr||'')+'</span><span class="pb"><i></i></span><span class="st"></span></span></span>';
+  b.addEventListener('click',function(){go('m'+m.n)});L.appendChild(b);cards[m.n]=b;});})();
+function progress(){var tot=0,dn=0;META.forEach(function(m){var r=rs(m.n),d=Math.min((r.done||[]).length,m.u);tot+=m.u;dn+=d;var c=cards[m.n];
+  c.querySelector('.pb i').style.width=Math.round(d/m.u*100)+'%';var st=c.querySelector('.st');
+  st.innerHTML=r.passed?'<span class="badge">Passed ✓</span>':(d?Math.round(d/m.u*100)+'%':'');});
+  var P=tot?Math.round(dn/tot*100):0;$('ringP').textContent=P+'%';$('ringC').style.strokeDashoffset=String(226.2*(1-P/100));
+  var last=+lsRaw('rt-last')||0;
+  if(last&&META[last-1]){$('heroT').textContent='Continue learning';$('heroS').textContent='Module '+last+': '+META[last-1].t;$('goBtn').textContent='Continue →';$('goBtn').onclick=function(){go('m'+last)};}
+  else{$('goBtn').onclick=function(){go('m1')};}
+  pcUpd();}
+/* ---------- routing ---------- */
+function go(h){if(location.hash==='#'+h)route();else location.hash=h;}
+var cur=0;
+function show(v){['homeView','searchView','certView','reader'].forEach(function(id){$(id).classList.toggle('on',id===v)});
+  document.body.classList.toggle('reading',v==='reader');
+  [].forEach.call($('tabs').children,function(b){b.classList.toggle('on',(b.dataset.v+'View')===v||(b.dataset.v==='home'&&v==='homeView'))});}
+function route(){var h=location.hash.replace('#','');closeSheet();var m=/^m(\d+)$/.exec(h);
+  if(m&&META[+m[1]-1]){openModule(+m[1]);return;}
+  if(cur){cur=0;$('viewer').removeAttribute('srcdoc');}
+  if(h==='search'){show('searchView');setTimeout(function(){$('q').focus()},50);}
+  else if(h==='cert'){show('certView');pcUpd();}
+  else{show('homeView');progress();}}
+window.addEventListener('hashchange',route);
+[].forEach.call($('tabs').children,function(b){b.addEventListener('click',function(){go(b.dataset.v==='home'?'home':b.dataset.v)})});
+$('hSearch').addEventListener('click',function(){go('search')});
+$('rBack').addEventListener('click',function(){if(history.length>1)history.back();else go('home')});
+/* ---------- reader ---------- */
+var units=[],pend=null,poll=null;
+function openModule(n){show('reader');if(cur===n)return;cur=n;setRaw('rt-last',String(n));var m=META[n-1];
+  $('rTitle').innerHTML=esc(m.t)+'<span class="sub">Module '+n+' · Level '+m.lv+'</span>';
+  document.documentElement.style.setProperty('--lvc',LVC[m.lv]);$('viewer').srcdoc=MODS[n-1];}
+$('viewer').addEventListener('load',function(){var w=this.contentWindow,d=this.contentDocument;if(!d||!cur)return;
+  try{var st=d.createElement('style');st.id='app-reader-css';st.textContent=MODCSS;d.head.appendChild(st);}catch(e){}
+  units=[].slice.call(d.querySelectorAll('section.unit')).map(function(u){return{id:u.id,t:u.getAttribute('data-title')||u.id}});
+  if(pend){var p=pend;pend=null;setTimeout(function(){try{w.__findIn(p.s,p.e,p.q)}catch(e){try{w.__showSection(p.s)}catch(_){}}},150);}
+  if(window.__hookPrint)window.__hookPrint(w);
+  clearInterval(poll);poll=setInterval(sync,500);sync();});
+function curIdx(){var d=$('viewer').contentDocument;if(!d)return 0;var c=d.querySelector('section.unit.cur');if(!c)return 0;for(var i=0;i<units.length;i++)if(units[i].id===c.id)return i;return 0;}
+function doneList(){return (rs(cur).done)||[]}
+function sync(){if(!cur||!units.length)return;var i=curIdx(),u=units[i];$('rCount').textContent=(i+1)+' / '+units.length;$('rSec').textContent=u?u.t:'';
+  $('rPrev').disabled=i<=0;$('rNext').disabled=i>=units.length-1;var dl=doneList();$('rProg').style.width=Math.round(dl.length/units.length*100)+'%';
+  if($('sheet').classList.contains('on'))fillSheet();}
+function goSec(i){var w=$('viewer').contentWindow;if(!w||!units[i])return;try{w.__showSection(units[i].id)}catch(e){}
+  try{w.scrollTo(0,0);w.document.documentElement.scrollTop=0;}catch(e){}setTimeout(sync,60);}
+$('rPrev').addEventListener('click',function(){goSec(curIdx()-1)});
+$('rNext').addEventListener('click',function(){goSec(curIdx()+1)});
+$('rPdf').addEventListener('click',function(){try{$('viewer').contentWindow.print()}catch(e){}});
+/* sheet */
+function fillSheet(){var i=curIdx(),dl=doneList();$('shT').textContent='Sections · '+dl.filter(function(x){return units.some(function(u){return u.id===x})}).length+' of '+units.length+' complete';
+  $('shL').innerHTML=units.map(function(u,k){var dn=dl.indexOf(u.id)>=0;return '<button class="si'+(k===i?' cur':'')+(dn?' done':'')+'" data-k="'+k+'"><span class="dot">'+(dn?'✓':k)+'</span><span>'+esc(u.t)+'</span></button>'}).join('');}
+function openSheet(){fillSheet();$('sheet').classList.add('on');$('scrim').classList.add('on');var c=$('shL').querySelector('.cur');if(c)c.scrollIntoView({block:'center'});}
+function closeSheet(){$('sheet').classList.remove('on');$('scrim').classList.remove('on');}
+$('rMenu').addEventListener('click',openSheet);$('rWhere').addEventListener('click',openSheet);$('scrim').addEventListener('click',closeSheet);
+$('shL').addEventListener('click',function(e){var b=e.target.closest('.si');if(!b)return;closeSheet();goSec(+b.dataset.k);});
+/* ---------- search ---------- */
+var tmr;$('q').addEventListener('input',function(){clearTimeout(tmr);tmr=setTimeout(search,180)});
+function search(){var q=$('q').value.trim().toLowerCase(),out=$('sr');if(q.length<2){out.innerHTML='<p class="empty">Type at least two letters.</p>';return;}
+  var terms=q.split(/\s+/),res=[];
+  for(var i=0;i<IDX.length&&res.length<60;i++){var r=IDX[i],hay=((r.t||'')+' '+(r.k||'')+' '+(r.e||'')+' '+(r.x||'')).toLowerCase();
+    if(terms.every(function(t){return hay.indexOf(t)>=0}))res.push(r);}
+  if(!res.length){out.innerHTML='<p class="empty">No results for “'+esc(q)+'”.</p>';return;}
+  out.innerHTML=res.map(function(r,k){var x=r.x||'',p=x.toLowerCase().indexOf(terms[0]),a=Math.max(0,p-60),snip=(a?'…':'')+x.slice(a,a+170)+'…';
+    var hs=esc(snip);terms.forEach(function(t){if(t.length>1)hs=hs.replace(new RegExp('('+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>')});
+    var m=META[(+r.n)-1]||{t:''};return '<button class="res" data-k="'+k+'"><div class="rm">MODULE '+r.n+' · '+esc(m.t)+'</div><div class="rt">'+esc(r.t)+(r.e?' · '+esc(r.e):(r.k?' · '+esc(r.k):''))+'</div><div class="rx">'+hs+'</div></button>'}).join('');
+  out.onclick=function(e){var b=e.target.closest('.res');if(!b)return;var r=res[+b.dataset.k];pend={s:r.s,e:r.e||'',q:$('q').value.trim()};
+    if(cur===+r.n){var p=pend;pend=null;show('reader');location.hash='m'+r.n;try{$('viewer').contentWindow.__findIn(p.s,p.e,p.q)}catch(_){}}else go('m'+r.n);};}
+/* ---------- programme certificate ---------- */
+function pcUpd(){var ok=META.filter(function(m){return rs(m.n).passed}),all=ok.length===META.length;
+  $('pcBar').style.width=(ok.length/META.length*100)+'%';
+  $('pcNeed').textContent=ok.length+' of '+META.length+' modules passed.'+(all?' Enter your name to create the certificate.':' Pass each module assessment (after completing every section) to earn it.');
+  $('pcModules').innerHTML='<h3>Modules</h3>'+META.map(function(m){var r=rs(m.n);return '<div class="mrow"><span>'+m.n+'. '+esc(m.t)+'</span>'+(r.passed?'<span class="ok">✓ '+(r.best||'')+(r.qn?'/'+r.qn:'')+'</span>':'<span class="no">Not yet</span>')+'</div>'}).join('');
+  $('pcBtn').disabled=!all;var nm=lsRaw('rt-name');if(nm&&!$('pcName').value)$('pcName').value=nm;}
+$('pcBtn').addEventListener('click',function(){var nm=$('pcName').value.trim();if(!nm){$('pcName').focus();return;}setRaw('rt-name',nm);
+  $('pcN').textContent=nm;$('pcD').textContent=new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+  $('pcT').innerHTML=META.map(function(m){var r=rs(m.n);return '<tr><td>'+m.n+'</td><td>'+esc(m.t)+'</td><td>'+(r.best||'')+(r.qn?'/'+r.qn:'')+'</td></tr>'}).join('');
+  $('pcert').classList.add('on');$('pcPrint').style.display='block';$('pcert').scrollIntoView({behavior:'smooth'});});
+$('pcPrint').addEventListener('click',function(){document.body.classList.add('pcprint');window.print();setTimeout(function(){document.body.classList.remove('pcprint')},800);});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&!cur)progress();});
+route();progress();
+})();
+</script>
+</body>
+</html>
