@@ -772,8 +772,30 @@ class RichBody {
           ]),
         );
 
+    var inEq = false;
+    final eq = <String>[];
     for (final raw in body.split('\n')) {
       final line = raw.trimRight();
+      if (line.trimLeft().startsWith('```')) {
+        if (inEq) {
+          out.add(Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.ground, borderRadius: BorderRadius.circular(10)),
+            child: Text(eq.join('\n'), textAlign: TextAlign.center, style: _base.copyWith(fontSize: 15)),
+          ));
+          eq.clear();
+        } else {
+          flush();
+        }
+        inEq = !inEq;
+        continue;
+      }
+      if (inEq) {
+        if (line.trim().isNotEmpty) eq.add(line.trim());
+        continue;
+      }
       final t = line.trimLeft();
       final indent = line.length - t.length >= 2 ? 22.0 : 4.0;
       final img = RegExp(r'^\[img:(\d+)\]$').firstMatch(t);
