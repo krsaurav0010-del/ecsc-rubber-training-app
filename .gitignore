@@ -1,0 +1,12 @@
+node_modules/
+*.jks
+*.keystore
+*.base64.txt
+service-account*.json
+.firebase/
+app/build/
+app/.dart_tool/
+app/android/
+app/.flutter-plugins*
+app/pubspec.lock
+site/admin/app.js

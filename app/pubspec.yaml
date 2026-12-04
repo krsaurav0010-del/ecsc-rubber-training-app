@@ -1,0 +1,27 @@
+name: elastomer_academy
+description: Rubber technology learning app (modules, Q&A bank, practice).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+# Versions are resolved to the latest compatible releases by `flutter pub get`
+# in the build workflow. Pin them in pubspec.lock after the first good build.
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: any
+  firebase_auth: any
+  cloud_firestore: any
+  firebase_storage: any
+  cloud_functions: any
+  flutter_secure_storage: any
+  cryptography: any
+  package_info_plus: any
+  url_launcher: any
+  webview_flutter: any
+  path_provider: any
+
+flutter:
+  uses-material-design: true

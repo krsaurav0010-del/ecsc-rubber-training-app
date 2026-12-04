@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download the app</title>
+<style>
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0F3D3E;color:#fff}
+.box{max-width:520px;margin:0 auto;padding:48px 24px}
+h1{font-size:32px;margin:16px 0 10px}
+p{color:#CFE3DF;line-height:1.6;font-size:16px}
+.logo{width:56px;height:56px;border-radius:16px;background:#F2A541}
+a.btn{display:block;text-align:center;margin:28px 0 12px;padding:16px;border-radius:14px;background:#F2A541;color:#0F3D3E;font-weight:700;font-size:18px;text-decoration:none}
+ol{color:#CFE3DF;line-height:1.8;padding-left:20px}
+.small{font-size:13px;color:#A9C9C3}
+</style>
+</head>
+<body>
+<div class="box">
+<div class="logo" aria-hidden="true"></div>
+<h1 id="name">Rubber technology app</h1>
+<p>Learn rubber technology from polymer basics to finished products: 18 modules, a full question-and-answer bank and practice quizzes.</p>
+<a class="btn" id="dl" href="#">Download for Android</a>
+<p class="small" id="ver"></p>
+<h2 style="font-size:18px;margin-top:32px">How to install</h2>
+<ol>
+<li>Tap <b>Download for Android</b>.</li>
+<li>Open the downloaded file. If asked, allow your browser to <b>install unknown apps</b>.</li>
+<li>Open the app, sign in with your mobile number and follow the payment steps.</li>
+</ol>
+<p class="small">One subscription works on one phone. Screenshots are disabled inside the app.</p>
+</div>
+<script src="admin/config.js"></script>
+<script>
+(async () => {
+  try {
+    const pid = window.FB_CONFIG.projectId;
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${pid}/databases/(default)/documents/config/app`);
+    const f = (await r.json()).fields || {};
+    const s = (k) => f[k] && (f[k].stringValue ?? f[k].integerValue);
+    if (s('appName')) { document.getElementById('name').textContent = s('appName'); document.title = s('appName'); }
+    if (s('apkUrl')) document.getElementById('dl').href = s('apkUrl');
+    if (s('latestBuild')) document.getElementById('ver').textContent = 'Latest build ' + s('latestBuild');
+  } catch (e) { /* page still shows instructions */ }
+})();
+</script>
+</body>
+</html>
