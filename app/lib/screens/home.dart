@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../core/backend.dart';
+import '../core/license.dart';
+import 'access_screens.dart';
 import '../core/content.dart';
 import '../core/theme.dart';
 import '../widgets/watermark.dart';
@@ -47,8 +47,10 @@ class Marks {
 class HomeShell extends StatefulWidget {
   final Pack pack;
   final AppConfig config;
-  final UserDoc user;
-  const HomeShell({super.key, required this.pack, required this.config, required this.user});
+  final License license;
+  final Future<void> Function(License) onNewCode;
+  const HomeShell(
+      {super.key, required this.pack, required this.config, required this.license, required this.onNewCode});
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -66,8 +68,8 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   String get _stamp {
-    final phone = widget.user.phone.isNotEmpty ? widget.user.phone : (FirebaseAuth.instance.currentUser?.phoneNumber ?? '');
-    return '${widget.user.name} · $phone';
+    final n = widget.license.name.trim();
+    return n.isEmpty ? widget.license.phoneId : '$n · ${widget.license.phoneId}';
   }
 
   @override
@@ -77,7 +79,7 @@ class _HomeShellState extends State<HomeShell> {
       LearnTab(pack: widget.pack, stamp: _stamp, onChanged: () => setState(() {})),
       QATab(pack: widget.pack),
       PracticeTab(pack: widget.pack),
-      MeTab(pack: widget.pack, config: widget.config, user: widget.user),
+      MeTab(pack: widget.pack, config: widget.config, license: widget.license, onNewCode: widget.onNewCode),
     ];
     return Watermark(
       text: _stamp,
@@ -778,15 +780,19 @@ class _PracticeTabState extends State<PracticeTab> {
 class MeTab extends StatelessWidget {
   final Pack pack;
   final AppConfig config;
-  final UserDoc user;
-  const MeTab({super.key, required this.pack, required this.config, required this.user});
+  final License license;
+  final Future<void> Function(License) onNewCode;
+  const MeTab({super.key, required this.pack, required this.config, required this.license, required this.onNewCode});
 
   @override
   Widget build(BuildContext context) {
-    String fmt(DateTime? d) => d == null ? 'No expiry' : '${d.day}/${d.month}/${d.year}';
+    final exp = license.expiresAt;
+    // expiresAt is the first day without access; show the last day with access.
+    final last = exp?.subtract(const Duration(days: 1));
+    final name = license.name.trim();
     final rows = <List<String>>[
-      ['Subscription', user.status == 'active' ? 'Active until ${fmt(user.expiresAt)}' : user.status],
-      ['Registered phone', user.deviceModel.isEmpty ? 'This phone' : user.deviceModel],
+      ['Access', last == null ? 'No expiry' : 'Until ${last.day}/${last.month}/${last.year}'],
+      ['Phone ID', license.phoneId],
       ['Content version', 'v${pack.version}'],
       if (config.support.isNotEmpty) ['Help', config.support],
     ];
@@ -798,14 +804,14 @@ class MeTab extends StatelessWidget {
           CircleAvatar(
             radius: 26,
             backgroundColor: C.teal,
-            child: Text(user.name.trim().isEmpty ? '?' : user.name.trim()[0].toUpperCase(),
+            child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 20)),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(user.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              Text(user.phone, style: const TextStyle(color: C.muted)),
+              Text(name.isEmpty ? 'Subscriber' : name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const Text('Unlocked on this phone', style: TextStyle(color: C.muted)),
             ]),
           ),
         ]),
@@ -818,7 +824,9 @@ class MeTab extends StatelessWidget {
           decoration: card(),
           child: Row(children: [
             Expanded(child: Text(r[0], style: const TextStyle(color: C.muted, fontSize: 15))),
-            Flexible(child: Text(r[1], textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
+            Flexible(
+                child: SelectableText(r[1],
+                    textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
           ]),
         ),
       FutureBuilder<PackageInfo>(
@@ -830,16 +838,36 @@ class MeTab extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       const Text(
-        'Changing phones? Install the app on the new phone and sign in with this number. '
-        'You can request the move there; the old phone stops working once it is approved.',
+        'Changing phones? Install the app on the new phone and send us its Phone ID. '
+        'You will get a code for the new phone, and the old one will be switched off.',
         style: TextStyle(fontSize: 13, height: 1.5, color: C.muted),
       ),
       const SizedBox(height: 16),
-      OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-        onPressed: () => Backend.signOut(),
-        child: const Text('Sign out'),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+        icon: const Icon(Icons.autorenew),
+        label: const Text('Renew or enter a new code'),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (ctx) => ActivationScreen(
+            config: config,
+            phoneId: license.phoneId,
+            asPage: true,
+            onUnlocked: (lic) async {
+              Navigator.of(ctx).pop();
+              await onNewCode(lic);
+            },
+          ),
+        )),
       ),
+      if (config.whatsapp.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          icon: const Icon(Icons.chat_outlined),
+          label: const Text('Contact support on WhatsApp'),
+          onPressed: () => openWhatsApp(config, 'Hello, I need help. My Phone ID is ${license.phoneId}.'),
+        ),
+      ],
     ]);
   }
 }

@@ -1,23 +1,15 @@
-import 'dart:async';
-
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'core/backend.dart';
 import 'core/content.dart';
 import 'core/device.dart';
-import 'core/env.dart';
+import 'core/license.dart';
 import 'core/theme.dart';
 import 'screens/access_screens.dart';
 import 'screens/home.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Env.configured) {
-    await Firebase.initializeApp(options: Env.options);
-  }
   runApp(const AcademyApp());
 }
 
@@ -35,10 +27,11 @@ class AcademyApp extends StatelessWidget {
   }
 }
 
-enum Phase { loading, blocked, update, login, locked, payment, pending, syncing, home, error }
+enum Phase { loading, blocked, update, activate, syncing, home, error }
 
-/// Decides which screen the user may see, in this order:
-/// safe device -> app version -> signed in -> this phone allowed -> paid -> content.
+/// Decides which screen may be shown, in this order:
+/// safe device -> settings -> genuine app -> phone clock -> unlock code ->
+/// not revoked / not expired -> recent online check -> content.
 class Gate extends StatefulWidget {
   const Gate({super.key});
   @override
@@ -48,13 +41,14 @@ class Gate extends StatefulWidget {
 class _GateState extends State<Gate> with WidgetsBindingObserver {
   Phase phase = Phase.loading;
   String message = '';
+  String reason = '';
   AppConfig config = AppConfig({});
-  UserDoc user = UserDoc({});
+  bool online = false;
+  String phoneId = '';
+  License? license;
   Pack? pack;
-  String boundModel = '';
-  String myDeviceId = '';
   bool forceUpdate = false;
-  StreamSubscription? _authSub, _userSub, _cfgSub;
+  bool _running = false;
 
   @override
   void initState() {
@@ -66,15 +60,13 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _authSub?.cancel();
-    _userSub?.cancel();
-    _cfgSub?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed && phase == Phase.home) _sync(silent: true);
+    // Re-check settings (revocation, new content) when the app comes back.
+    if (s == AppLifecycleState.resumed && phase == Phase.home) _start(silent: true);
   }
 
   void _set(Phase p, [String m = '']) {
@@ -85,142 +77,134 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _start() async {
-    if (!Env.configured) {
-      return _set(Phase.error, 'This build has no server settings. Rebuild it with the Firebase values (see the go-live guide).');
+  Future<int> _build() async => int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+
+  Future<void> _start({bool silent = false}) async {
+    if (_running) return;
+    _running = true;
+    try {
+      await _run(silent);
+    } finally {
+      _running = false;
     }
+  }
+
+  Future<void> _run(bool silent) async {
+    if (!silent) _set(Phase.loading);
     try {
       if (await Device.isCompromised()) {
         return _set(Phase.blocked, 'For content protection this app does not run on rooted phones or emulators.');
       }
     } catch (_) {}
+    phoneId = await PhoneId.mine();
+
+    // Settings, and the server's clock as trusted time.
+    online = false;
     try {
-      config = await Backend.config();
+      final (cfg, serverTime) = await Remote.fetch();
+      config = cfg;
+      online = true;
+      await Store.markSeen(serverTime ?? DateTime.now().toUtc(), online: true);
     } catch (_) {
-      return _tryOffline();
+      config = await Store.cachedConfig() ?? config;
     }
-    final info = await PackageInfo.fromPlatform();
-    final build = int.tryParse(info.buildNumber) ?? 0;
-    if (config.minBuild > build) {
+
+    final build = await _build();
+    if (online && config.minBuild > build) {
       forceUpdate = true;
       return _set(Phase.update);
     }
     final certs = config.allowedCerts;
     if (certs.isNotEmpty) {
-      final mine = await Device.certSha256();
-      if (!certs.map((c) => c.toUpperCase()).contains(mine.toUpperCase())) {
+      final mine = (await Device.certSha256()).toUpperCase();
+      if (!certs.map((c) => c.toUpperCase()).contains(mine)) {
         return _set(Phase.blocked, 'This copy of the app is not genuine. Please install it from the official link.');
       }
     }
-    _cfgSub = Backend.configStream().listen((c) => config = c);
-    _authSub = Backend.auth.authStateChanges().listen(_onAuth);
-  }
 
-  Future<void> _tryOffline() async {
-    final last = await PackStore.lastOnlineOk();
-    final p = await PackStore.open().catchError((_) => null);
-    if (FirebaseAuth.instance.currentUser != null && p != null && last != null &&
-        DateTime.now().difference(last).inDays < config.offlineDays) {
-      pack = p;
-      return _set(Phase.home);
+    // Phone clock: it may not go backwards past the latest time we have seen.
+    final now = DateTime.now().toUtc();
+    final seen = await Store.maxSeen();
+    if (now.isBefore(seen.subtract(const Duration(hours: 6)))) {
+      return _set(Phase.blocked,
+          "Your phone's date and time look wrong. Turn on automatic date and time in Settings, then reopen the app.");
     }
-    _set(Phase.error, 'Please connect to the internet to continue.');
+    await Store.markSeen(now);
+    final effectiveNow = now.isAfter(seen) ? now : seen;
+
+    // Unlock code.
+    final code = await Store.licenseCode();
+    license = null;
+    if (code != null) {
+      final (lic, _) = await License.parse(code, phoneId);
+      license = lic;
+    }
+    if (license == null) {
+      await Store.wipePack();
+      reason = code == null ? '' : 'invalid';
+      return _set(Phase.activate);
+    }
+    if (config.revoked.contains(phoneId)) {
+      await Store.wipeAll();
+      license = null;
+      return _set(Phase.blocked, 'Access on this phone has been stopped. Please contact support.');
+    }
+    if (license!.expiredAt(effectiveNow)) {
+      await Store.wipePack();
+      pack = null;
+      reason = 'expired';
+      return _set(Phase.activate);
+    }
+
+    // Must have been online recently, so revocations and expiry are enforced.
+    final last = await Store.lastOnline();
+    if (!online && (last == null || now.difference(last).inDays >= config.offlineDays)) {
+      return _set(Phase.error, 'Please connect to the internet once to continue. This is needed every '
+          '${config.offlineDays} days.');
+    }
+
+    await _loadContent(silent);
+    if (pack == null) return;
+    if (!silent && online && config.latestBuild > build) {
+      forceUpdate = false;
+      return _set(Phase.update);
+    }
+    _set(Phase.home);
   }
 
-  Future<void> _onAuth(User? u) async {
-    _userSub?.cancel();
-    if (u == null) return _set(Phase.login);
-    _set(Phase.loading);
+  Future<void> _loadContent(bool silent) async {
+    final master = license!.master;
+    final have = await Store.packVersion();
+    final want = config.contentVersion;
+    if (online && want > 0 && config.packUrl.isNotEmpty && (want != have || !await Store.hasPack())) {
+      if (!silent) _set(Phase.syncing);
+      try {
+        final bytes = await Remote.download(config.packUrl);
+        await Store.decrypt(bytes, master, want); // check before replacing the old pack
+        await Store.savePack(bytes, want);
+      } catch (_) {
+        // keep whatever we had
+      }
+    }
     try {
-      myDeviceId = await Device.id();
-      await Backend.ensureUserDoc();
-      final r = await Backend.registerDevice();
-      if (r['result'] == 'locked') {
-        boundModel = '${r['boundModel'] ?? ''}';
-        _set(Phase.locked);
-        // Keep listening: when the admin approves a move to this phone,
-        // the bound device changes and the app opens by itself.
-        _userSub = Backend.userStream().listen(_onUser);
+      final p = await Store.open(master);
+      if (p != null) {
+        pack = p;
         return;
       }
-    } catch (e) {
-      return _set(Phase.error, 'Could not reach the server. Check your internet and try again.');
+    } catch (_) {
+      await Store.wipePack();
     }
-    _userSub = Backend.userStream().listen(_onUser);
-  }
-
-  void _onUser(UserDoc u) {
-    final wasActive = user.status == 'active';
-    user = u;
-    final bound = u.d['deviceId'] as String?;
-    if (myDeviceId.isNotEmpty && bound != null && bound.isNotEmpty && bound != myDeviceId) {
-      PackStore.wipe();
-      pack = null;
-      boundModel = u.deviceModel;
-      return _set(Phase.locked);
-    }
-    switch (u.status) {
-      case 'pending':
-        _set(Phase.pending);
-        break;
-      case 'suspended':
-        PackStore.wipe();
-        _set(Phase.blocked, 'Your subscription is suspended. Please contact support.');
-        break;
-      case 'active':
-        if (u.expired) {
-          PackStore.wipe();
-          _set(Phase.payment, 'expired');
-        } else if (!wasActive || pack == null) {
-          _sync();
-        }
-        break;
-      default:
-        _set(Phase.payment, u.status == 'rejected' ? 'rejected' : '');
+    pack = null;
+    if (!silent) {
+      _set(Phase.error,
+          online ? 'Could not download the course content. Please try again.' : 'Connect to the internet to download the course content.');
     }
   }
 
-  bool _syncing = false;
-
-  Future<void> _sync({bool silent = false}) async {
-    // One sync at a time: the challenge nonce is single-use.
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      await _syncOnce(silent);
-    } finally {
-      _syncing = false;
-    }
-  }
-
-  Future<void> _syncOnce(bool silent) async {
-    if (!silent) _set(Phase.syncing);
-    try {
-      await Backend.syncContent(config.contentVersion);
-      final p = await PackStore.open();
-      if (p == null) throw Exception('empty');
-      pack = p;
-      final info = await PackageInfo.fromPlatform();
-      final build = int.tryParse(info.buildNumber) ?? 0;
-      if (config.latestBuild > build && !silent) {
-        forceUpdate = false;
-        return _set(Phase.update);
-      }
-      _set(Phase.home);
-    } on DeviceRevoked {
-      pack = null;
-      boundModel = '';
-      return _set(Phase.locked);
-    } catch (e) {
-      if (silent) return;
-      final p = await PackStore.open().catchError((_) => null);
-      final last = await PackStore.lastOnlineOk();
-      if (p != null && last != null && DateTime.now().difference(last).inDays < config.offlineDays) {
-        pack = p;
-        return _set(Phase.home);
-      }
-      _set(Phase.error, 'Could not load content. Check your internet and try again.');
-    }
+  Future<void> _onUnlocked(License lic) async {
+    await Store.saveLicense(lic.code);
+    await _start();
   }
 
   @override
@@ -228,35 +212,27 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
     switch (phase) {
       case Phase.loading:
       case Phase.syncing:
-        return LoadingScreen(text: phase == Phase.syncing ? 'Preparing your content…' : null);
+        return LoadingScreen(text: phase == Phase.syncing ? 'Downloading your course…' : null);
       case Phase.blocked:
-        return MessageScreen(icon: Icons.lock_outline, title: 'Not available', text: message, config: config);
+        return MessageScreen(
+            icon: Icons.lock_outline, title: 'Not available', text: message, config: config, onRetry: _start);
       case Phase.error:
         return MessageScreen(
-            icon: Icons.wifi_off, title: 'Something went wrong', text: message, config: config, onRetry: _restart);
+            icon: Icons.wifi_off, title: 'One more step', text: message, config: config, onRetry: _start);
       case Phase.update:
         return UpdateScreen(
             config: config,
             force: forceUpdate,
             onSkip: () => _set(pack != null ? Phase.home : Phase.loading));
-      case Phase.login:
-        return LoginScreen(config: config);
-      case Phase.locked:
-        return LockedScreen(boundModel: boundModel, config: config);
-      case Phase.payment:
-        return PaymentScreen(config: config, user: user, reason: message);
-      case Phase.pending:
-        return PendingScreen(config: config, user: user);
+      case Phase.activate:
+        return ActivationScreen(config: config, phoneId: phoneId, reason: reason, onUnlocked: _onUnlocked);
       case Phase.home:
-        return HomeShell(pack: pack!, config: config, user: user);
+        return HomeShell(
+          pack: pack!,
+          config: config,
+          license: license!,
+          onNewCode: _onUnlocked,
+        );
     }
-  }
-
-  void _restart() {
-    _authSub?.cancel();
-    _userSub?.cancel();
-    _cfgSub?.cancel();
-    _set(Phase.loading);
-    _start();
   }
 }

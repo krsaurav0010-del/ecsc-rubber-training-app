@@ -11,11 +11,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  firebase_core: any
-  firebase_auth: any
-  cloud_firestore: any
-  firebase_storage: any
-  cloud_functions: any
   flutter_secure_storage: any
   cryptography: any
   package_info_plus: any

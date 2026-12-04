@@ -85,12 +85,7 @@ jobs:
           set -o pipefail
           flutter build apk --release --obfuscate --split-debug-info=build/symbols \
             --build-number="$BUILD_NUMBER" \
-            --build-name="$VERSION_NAME" \
-            --dart-define=FB_API_KEY="${{ secrets.FB_API_KEY }}" \
-            --dart-define=FB_APP_ID="${{ secrets.FB_APP_ID }}" \
-            --dart-define=FB_SENDER_ID="${{ secrets.FB_SENDER_ID }}" \
-            --dart-define=FB_PROJECT_ID="${{ secrets.FB_PROJECT_ID }}" \
-            --dart-define=FB_BUCKET="${{ secrets.FB_BUCKET }}" 2>&1 | tee ../logs/4-build.txt
+            --build-name="$VERSION_NAME" 2>&1 | tee ../logs/4-build.txt
 
       - name: Sign with your key
         env:
@@ -130,7 +125,6 @@ jobs:
           TAG="academy-build-$BUILD_NUMBER"
           NOTE="Android build $BUILD_NUMBER ($VERSION_NAME)."
           [ -n "$TEST_BUILD" ] && NOTE="$NOTE TEST build signed with a throwaway key."
-          [ -z "${{ secrets.FB_PROJECT_ID }}" ] && NOTE="$NOTE Built without server settings: the app opens to a setup notice until the Firebase secrets are added and it is rebuilt."
           gh release create "$TAG" app-build-*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --title "App build $BUILD_NUMBER" --notes "$NOTE"
 

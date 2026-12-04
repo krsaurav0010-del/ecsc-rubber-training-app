@@ -1,9 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/backend.dart';
+import '../core/license.dart';
 import '../core/theme.dart';
 
 class LoadingScreen extends StatelessWidget {
@@ -42,11 +41,6 @@ Widget _logo() => Container(
       height: 56,
       decoration: BoxDecoration(color: C.amber, borderRadius: BorderRadius.circular(16)),
       child: const Icon(Icons.blur_circular, color: C.deep, size: 32),
-    );
-
-Widget _signOut(BuildContext context) => TextButton(
-      onPressed: () => Backend.signOut(),
-      child: const Text('Sign out'),
     );
 
 Widget _support(AppConfig c) => c.support.isEmpty
@@ -94,8 +88,8 @@ class UpdateScreen extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           force
-              ? 'This version can no longer be used. Download the latest version to continue. Your account and progress are kept.'
-              : 'A newer version of the app is ready. Your account and progress are kept.',
+              ? 'This version can no longer be used. Download the latest version to continue. Your unlock and progress are kept.'
+              : 'A newer version of the app is ready. Your unlock and progress are kept.',
           style: const TextStyle(fontSize: 16, height: 1.5, color: C.muted),
         ),
         const SizedBox(height: 24),
@@ -110,307 +104,214 @@ class UpdateScreen extends StatelessWidget {
       ]);
 }
 
-class LoginScreen extends StatefulWidget {
+Future<void> openWhatsApp(AppConfig c, String text) async {
+  final uri = c.whatsapp.isEmpty
+      ? Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}')
+      : Uri.parse('https://wa.me/${c.whatsapp}?text=${Uri.encodeComponent(text)}');
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
+/// Pay, send your Phone ID, paste the unlock code. Also used for renewals.
+class ActivationScreen extends StatefulWidget {
   final AppConfig config;
-  const LoginScreen({super.key, required this.config});
+  final String phoneId;
+  final String reason; // '', 'expired', 'invalid'
+  final Future<void> Function(License) onUnlocked;
+  final bool asPage;
+  const ActivationScreen(
+      {super.key,
+      required this.config,
+      required this.phoneId,
+      required this.onUnlocked,
+      this.reason = '',
+      this.asPage = false});
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<ActivationScreen> createState() => _ActivationScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
-  final phone = TextEditingController();
-  final otp = TextEditingController();
-  String? verificationId;
-  String error = '';
-  bool busy = false;
-
-  Future<void> _send() async {
-    final digits = phone.text.replaceAll(RegExp(r'\D'), '');
-    if (digits.length != 10) return setState(() => error = 'Enter your 10-digit mobile number.');
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: '+91$digits',
-      timeout: const Duration(seconds: 60),
-      verificationCompleted: (cred) async {
-        await FirebaseAuth.instance.signInWithCredential(cred);
-      },
-      verificationFailed: (e) => setState(() {
-        busy = false;
-        error = e.message ?? 'Could not send OTP. Try again.';
-      }),
-      codeSent: (id, _) => setState(() {
-        verificationId = id;
-        busy = false;
-      }),
-      codeAutoRetrievalTimeout: (id) => verificationId = id,
-    );
-  }
-
-  Future<void> _verify() async {
-    if (verificationId == null) return;
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    try {
-      await FirebaseAuth.instance.signInWithCredential(
-          PhoneAuthProvider.credential(verificationId: verificationId!, smsCode: otp.text.trim()));
-    } on FirebaseAuthException catch (e) {
-      setState(() {
-        busy = false;
-        error = e.code == 'invalid-verification-code' ? 'Wrong OTP. Please check and try again.' : (e.message ?? 'Sign-in failed.');
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const label = TextStyle(color: Color(0xFFCFE3DF), fontSize: 14, fontWeight: FontWeight.w600);
-    InputDecoration dec(String h) => InputDecoration(
-          hintText: h,
-          fillColor: const Color(0xFF1B5354),
-          hintStyle: const TextStyle(color: Color(0xFF8FB3AD)),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        );
-    return _Frame(dark: true, children: [
-      const SizedBox(height: 24),
-      _logo(),
-      const SizedBox(height: 20),
-      Text(widget.config.appName,
-          style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 10),
-      const Text('Rubber technology from polymer basics to finished products.',
-          style: TextStyle(color: Color(0xFFCFE3DF), fontSize: 16, height: 1.5)),
-      const SizedBox(height: 40),
-      const Text('Mobile number', style: label),
-      const SizedBox(height: 8),
-      TextField(
-        controller: phone,
-        keyboardType: TextInputType.phone,
-        style: const TextStyle(color: Colors.white, fontSize: 17),
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
-        decoration: dec('10-digit number').copyWith(
-            prefixText: '+91  ', prefixStyle: const TextStyle(color: Colors.white, fontSize: 17)),
-      ),
-      if (verificationId != null) ...[
-        const SizedBox(height: 16),
-        const Text('OTP', style: label),
-        const SizedBox(height: 8),
-        TextField(
-          controller: otp,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: Colors.white, fontSize: 17, letterSpacing: 4),
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-          decoration: dec('6-digit OTP'),
-        ),
-      ],
-      const SizedBox(height: 20),
-      FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: C.amber, foregroundColor: C.deep),
-        onPressed: busy ? null : (verificationId == null ? _send : _verify),
-        child: Text(busy ? 'Please wait…' : (verificationId == null ? 'Send OTP' : 'Verify & continue')),
-      ),
-      if (error.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Text(error, style: const TextStyle(color: Color(0xFFFFC4A8), fontSize: 14)),
-      ],
-      const SizedBox(height: 16),
-      const Text('One account per mobile number. Your subscription works on one phone only.',
-          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFA9C9C3), fontSize: 13, height: 1.5)),
-    ]);
-  }
-}
-
-class LockedScreen extends StatefulWidget {
-  final String boundModel;
-  final AppConfig config;
-  const LockedScreen({super.key, required this.boundModel, required this.config});
-  @override
-  State<LockedScreen> createState() => _LockedScreenState();
-}
-
-class _LockedScreenState extends State<LockedScreen> {
-  bool sent = false, busy = false;
-  @override
-  Widget build(BuildContext context) => _Frame(children: [
-        const SizedBox(height: 60),
-        const Icon(Icons.phonelink_lock, size: 56, color: C.teal),
-        const SizedBox(height: 18),
-        const Text('Active on another phone', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
-        Text(
-          'This account is registered to ${widget.boundModel.isEmpty ? 'another phone' : widget.boundModel}. '
-          'A subscription works on one phone only. If you have changed your phone, request a move. '
-          'The old phone stops working once it is approved.',
-          style: const TextStyle(fontSize: 16, height: 1.5, color: C.muted),
-        ),
-        const SizedBox(height: 24),
-        FilledButton(
-          onPressed: sent || busy
-              ? null
-              : () async {
-                  setState(() => busy = true);
-                  try {
-                    await Backend.requestMove();
-                    setState(() => sent = true);
-                  } finally {
-                    if (mounted) setState(() => busy = false);
-                  }
-                },
-          child: Text(sent ? 'Request sent – we will contact you' : 'Request move to this phone'),
-        ),
-        _signOut(context),
-        _support(widget.config),
-      ]);
-}
-
-class PaymentScreen extends StatefulWidget {
-  final AppConfig config;
-  final UserDoc user;
-  final String reason;
-  const PaymentScreen({super.key, required this.config, required this.user, required this.reason});
-  @override
-  State<PaymentScreen> createState() => _PaymentScreenState();
-}
-
-class _PaymentScreenState extends State<PaymentScreen> {
-  late final name = TextEditingController(text: widget.user.name);
+class _ActivationScreenState extends State<ActivationScreen> {
+  final name = TextEditingController();
   final utr = TextEditingController();
+  final code = TextEditingController();
   String error = '';
   bool busy = false;
 
-  Future<void> _submit() async {
-    final u = utr.text.trim();
-    if (name.text.trim().length < 2) return setState(() => error = 'Enter your name.');
-    if (!RegExp(r'^\d{12}$').hasMatch(u)) return setState(() => error = 'The UTR is the 12-digit number in your UPI app.');
+  AppConfig get c => widget.config;
+
+  Future<void> _paste() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    if (d?.text != null) setState(() => code.text = d!.text!.trim());
+  }
+
+  Future<void> _unlock() async {
     setState(() {
       busy = true;
       error = '';
     });
-    try {
-      await Backend.submitPayment(name.text, u);
-    } catch (_) {
-      setState(() {
+    final (lic, why) = await License.parse(code.text, widget.phoneId);
+    if (lic == null) {
+      return setState(() {
         busy = false;
-        error = 'Could not submit. Check your internet and try again.';
+        error = why;
       });
     }
+    if (lic.expiredAt(DateTime.now())) {
+      return setState(() {
+        busy = false;
+        error = 'This code has already expired. Please ask for a new one.';
+      });
+    }
+    try {
+      await widget.onUnlocked(lic);
+    } catch (_) {
+      setState(() => error = 'Could not finish setting up. Check your internet and try again.');
+    }
+    if (mounted) setState(() => busy = false);
   }
+
+  void _send() {
+    final msg = StringBuffer('Unlock request for ${c.appName}\n')
+      ..writeln('Name: ${name.text.trim()}')
+      ..writeln('Phone ID: ${widget.phoneId}')
+      ..writeln('Payment UTR: ${utr.text.trim()}');
+    if (widget.reason == 'expired') msg.writeln('(Renewal)');
+    openWhatsApp(c, msg.toString());
+  }
+
+  Widget _step(String n, String title, List<Widget> body) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: card(),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            CircleAvatar(
+                radius: 13,
+                backgroundColor: C.teal,
+                child: Text(n, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+            const SizedBox(width: 10),
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+          ]),
+          const SizedBox(height: 12),
+          ...body,
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.config;
-    final validity = c.validityMonths == 0 ? 'Lifetime access on this phone' : '${c.validityMonths} months access';
-    return _Frame(children: [
-      Text(widget.reason == 'expired' ? 'Renew your subscription' : 'Activate your subscription',
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-      if (widget.reason == 'rejected') ...[
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: card(color: C.wrongSoft),
-          child: const Text('We could not match your last payment. Please check the UTR and submit again, or contact support.',
-              style: TextStyle(fontSize: 14, height: 1.5)),
-        ),
+    final children = <Widget>[
+      if (!widget.asPage) ...[
+        _logo(),
+        const SizedBox(height: 18),
+        Text(widget.reason == 'expired' ? 'Renew your access' : 'Unlock ${c.appName}',
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
       ],
+      Text(
+        widget.reason == 'expired'
+            ? 'Your access period has ended. Pay for a new period and you will get a new unlock code.'
+            : 'Access works on this phone only. Pay once, send us your Phone ID, and we will send you an unlock code.',
+        style: const TextStyle(fontSize: 15, height: 1.5, color: C.muted),
+      ),
       const SizedBox(height: 16),
       Container(
-        padding: const EdgeInsets.all(18),
-        decoration: card(),
+        padding: const EdgeInsets.all(16),
+        decoration: card(color: C.deep),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(validity.toUpperCase(),
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.muted)),
+              const Text('YOUR PHONE ID', style: TextStyle(color: Color(0xFFCFE3DF), fontSize: 12, letterSpacing: 1)),
               const SizedBox(height: 4),
-              const Text('All modules, Q&A bank and practice', style: TextStyle(fontSize: 15)),
+              SelectableText(widget.phoneId,
+                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 2)),
             ]),
           ),
-          Text('₹${c.price}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.deep)),
+          IconButton(
+            tooltip: 'Copy',
+            icon: const Icon(Icons.copy, color: C.amber),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: widget.phoneId));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Phone ID copied')));
+            },
+          ),
         ]),
       ),
       const SizedBox(height: 14),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: card(),
-        child: Column(children: [
-          if (c.qrUrl.isNotEmpty)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(c.qrUrl, width: 220, height: 220, fit: BoxFit.contain),
+      _step('1', c.price.isEmpty ? 'Pay by UPI' : 'Pay ${c.price} by UPI', [
+        if (c.plans.isNotEmpty) ...[
+          Text(c.plans, style: const TextStyle(fontSize: 14, height: 1.5)),
+          const SizedBox(height: 10),
+        ],
+        if (c.qrUrl.isNotEmpty)
+          Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(c.qrUrl, width: 230, height: 230, fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox(
+                      height: 60, child: Center(child: Text('QR could not load. Use the UPI ID below.')))),
             ),
-          if (c.upiId.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text('UPI ID: ${c.upiId}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          ],
-          if (c.notice.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(c.notice, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: C.muted)),
-          ],
-        ]),
-      ),
-      const SizedBox(height: 18),
-      const Text('Your name', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 8),
-      TextField(controller: name, textCapitalization: TextCapitalization.words),
-      const SizedBox(height: 14),
-      const Text('UPI transaction ID (UTR, 12 digits)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 8),
-      TextField(
-        controller: utr,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)],
-        decoration: const InputDecoration(hintText: 'e.g. 412345678901'),
-      ),
-      if (error.isNotEmpty) ...[
+          ),
+        if (c.upiId.isNotEmpty)
+          Row(children: [
+            Expanded(child: SelectableText('UPI ID: ${c.upiId}', style: const TextStyle(fontSize: 15))),
+            IconButton(
+              icon: const Icon(Icons.copy, size: 20),
+              onPressed: () => Clipboard.setData(ClipboardData(text: c.upiId)),
+            ),
+          ]),
+        if (c.qrUrl.isEmpty && c.upiId.isEmpty)
+          const Text('Payment details will appear here. Please connect to the internet.',
+              style: TextStyle(color: C.muted)),
+        if (c.notice.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(c.notice, style: const TextStyle(fontSize: 14, height: 1.5, color: C.muted)),
+        ],
+      ]),
+      _step('2', 'Send your details', [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Your name')),
         const SizedBox(height: 10),
-        Text(error, style: const TextStyle(color: C.wrong, fontSize: 14)),
-      ],
-      const SizedBox(height: 18),
-      FilledButton(onPressed: busy ? null : _submit, child: Text(busy ? 'Submitting…' : 'Submit for activation')),
-      const SizedBox(height: 10),
-      const Text('After you submit, we match your UTR with our bank statement and unlock the app on this phone.',
-          style: TextStyle(fontSize: 13, height: 1.5, color: C.muted)),
-      _support(c),
-      _signOut(context),
-    ]);
-  }
-}
-
-class PendingScreen extends StatelessWidget {
-  final AppConfig config;
-  final UserDoc user;
-  const PendingScreen({super.key, required this.config, required this.user});
-  @override
-  Widget build(BuildContext context) => _Frame(children: [
-        const SizedBox(height: 60),
-        Center(
-          child: Container(
-            width: 84,
-            height: 84,
-            decoration: const BoxDecoration(color: C.amberSoft, shape: BoxShape.circle),
-            child: const Icon(Icons.schedule, size: 40, color: Color(0xFFB66A00)),
+        TextField(
+            controller: utr,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: '12-digit UTR / transaction number')),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          icon: const Icon(Icons.send),
+          label: const Text('Send on WhatsApp'),
+          onPressed: _send,
+        ),
+      ]),
+      _step('3', 'Paste your unlock code', [
+        TextField(
+          controller: code,
+          minLines: 2,
+          maxLines: 4,
+          style: const TextStyle(fontSize: 13),
+          decoration: InputDecoration(
+            labelText: 'Unlock code (starts with EA1.)',
+            suffixIcon: IconButton(icon: const Icon(Icons.content_paste), onPressed: _paste),
           ),
         ),
-        const SizedBox(height: 18),
-        const Text('Payment under review',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
-        Text(
-          'UTR ${user.utr} received. This screen opens the app by itself as soon as your payment is confirmed.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, height: 1.5, color: C.muted),
-        ),
-        if (config.notice.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text(config.notice, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: C.muted)),
+        if (error.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(error, style: const TextStyle(color: C.wrong, fontSize: 14)),
         ],
-        Center(child: _support(config)),
-        const SizedBox(height: 24),
-        _signOut(context),
-      ]);
+        const SizedBox(height: 12),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: C.amber, foregroundColor: C.ink),
+          onPressed: busy ? null : _unlock,
+          child: busy
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Unlock'),
+        ),
+      ]),
+      _support(c),
+    ];
+    if (widget.asPage) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Renew or change code')),
+        body: ListView(padding: const EdgeInsets.all(16), children: children),
+      );
+    }
+    return _Frame(children: children);
+  }
 }

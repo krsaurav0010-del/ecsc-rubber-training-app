@@ -1,2 +1,0 @@
-{ "name": "academy-admin", "private": true, "scripts": { "build": "esbuild src/admin.js --bundle --minify --format=iife --target=es2020 --outfile=../site/admin/app.js" },
-  "dependencies": { "firebase": "^13.4.0" }, "devDependencies": { "esbuild": "^0.25.0" } }

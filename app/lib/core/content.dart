@@ -1,10 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
-
-import 'package:cryptography/cryptography.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path_provider/path_provider.dart';
 
 class Lesson {
   final String id, title, body;
@@ -79,60 +74,5 @@ class Pack {
             x['why'] ?? x['e'] ?? ''))
         .toList();
     return Pack((j['v'] as num?)?.toInt() ?? 0, modules, qa, mcq);
-  }
-}
-
-/// Stores the downloaded pack exactly as served (AES-256-GCM encrypted).
-/// The key is kept only in flutter_secure_storage, which is protected by
-/// the Android Keystore, so copying the app's files to another phone is useless.
-class PackStore {
-  static const _secure = FlutterSecureStorage();
-  static const _kKey = 'pack_key';
-  static const _kVer = 'pack_version';
-  static const _kLastOk = 'last_online_ok';
-
-  static Future<File> _file() async {
-    final dir = await getApplicationSupportDirectory();
-    return File('${dir.path}/content.bin');
-  }
-
-  static Future<int> localVersion() async => int.tryParse(await _secure.read(key: _kVer) ?? '') ?? 0;
-
-  static Future<void> save(Uint8List encrypted, String keyB64, int version) async {
-    final f = await _file();
-    await f.writeAsBytes(encrypted, flush: true);
-    await _secure.write(key: _kKey, value: keyB64);
-    await _secure.write(key: _kVer, value: '$version');
-  }
-
-  static Future<void> markOnlineOk() async =>
-      _secure.write(key: _kLastOk, value: DateTime.now().millisecondsSinceEpoch.toString());
-
-  static Future<DateTime?> lastOnlineOk() async {
-    final v = int.tryParse(await _secure.read(key: _kLastOk) ?? '');
-    return v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
-  }
-
-  static Future<void> wipe() async {
-    final f = await _file();
-    if (await f.exists()) await f.delete();
-    await _secure.deleteAll();
-  }
-
-  /// File layout written by the server: 12-byte nonce | ciphertext | 16-byte tag.
-  static Future<Pack?> open() async {
-    final f = await _file();
-    final keyB64 = await _secure.read(key: _kKey);
-    if (!await f.exists() || keyB64 == null) return null;
-    final bytes = await f.readAsBytes();
-    if (bytes.length < 28) return null;
-    final algo = AesGcm.with256bits();
-    final box = SecretBox(
-      bytes.sublist(12, bytes.length - 16),
-      nonce: bytes.sublist(0, 12),
-      mac: Mac(bytes.sublist(bytes.length - 16)),
-    );
-    final clear = await algo.decrypt(box, secretKey: SecretKey(base64Decode(keyB64)));
-    return Pack.fromJson(jsonDecode(utf8.decode(clear)) as Map<String, dynamic>);
   }
 }
