@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,7 +11,6 @@ import '../core/license.dart';
 import 'access_screens.dart';
 import '../core/content.dart';
 import '../core/theme.dart';
-import '../widgets/watermark.dart';
 
 /// Read lessons and bookmarked questions, kept on this phone only.
 class Marks {
@@ -24,6 +24,7 @@ class Marks {
       progress = {};
     }
     read = (await _s.read(key: 'read') ?? '').split(',').where((e) => e.isNotEmpty).toSet();
+    await loadReader();
     saved = (await _s.read(key: 'saved') ?? '').split(',').where((e) => e.isNotEmpty).toSet();
   }
 
@@ -36,6 +37,46 @@ class Marks {
     if (progress['$module'] == pct) return;
     progress['$module'] = pct;
     await _s.write(key: 'prog', value: jsonEncode(progress));
+  }
+
+  // Module reader state: sections done, last section, section titles, text size.
+  static Map<String, dynamic> reader = {};
+  static Future<void> loadReader() async {
+    try {
+      reader = Map<String, dynamic>.from(jsonDecode(await _s.read(key: 'reader') ?? '{}') as Map);
+    } catch (_) {
+      reader = {};
+    }
+  }
+
+  static Future<void> _saveReader() => _s.write(key: 'reader', value: jsonEncode(reader));
+  static Map<String, dynamic> mod(int no) =>
+      (reader['m$no'] ??= <String, dynamic>{'done': <int>[], 'at': 0, 'titles': <String>[]}) as Map<String, dynamic>;
+  static Set<int> done(int no) => ((mod(no)['done'] as List?) ?? []).map((e) => (e as num).toInt()).toSet();
+  static int at(int no) => (mod(no)['at'] as num?)?.toInt() ?? 0;
+  static List<String> titles(int no) => List<String>.from((mod(no)['titles'] as List?) ?? const []);
+  static double get scale => (reader['scale'] as num?)?.toDouble() ?? 1.0;
+
+  static Future<void> setTitles(int no, List<String> t) async {
+    mod(no)['titles'] = t;
+    await _saveReader();
+  }
+
+  static Future<void> setAt(int no, int i) async {
+    mod(no)['at'] = i;
+    await _saveReader();
+  }
+
+  static Future<void> markDone(int no, int i, int total) async {
+    final d = done(no)..add(i);
+    mod(no)['done'] = d.toList()..sort();
+    await _saveReader();
+    if (total > 0) await setProgress(no, (d.length * 100 / total).round().clamp(0, 100));
+  }
+
+  static Future<void> setScale(double v) async {
+    reader['scale'] = v;
+    await _saveReader();
   }
 
   static Future<void> toggleSaved(String id) async {
@@ -81,9 +122,7 @@ class _HomeShellState extends State<HomeShell> {
       PracticeTab(pack: widget.pack),
       MeTab(pack: widget.pack, config: widget.config, license: widget.license, onNewCode: widget.onNewCode),
     ];
-    return Watermark(
-      text: _stamp,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: Text(titles[tab], style: const TextStyle(fontWeight: FontWeight.w700)),
           actions: [
@@ -108,8 +147,7 @@ class _HomeShellState extends State<HomeShell> {
             NavigationDestination(icon: Icon(Icons.person_outline), label: 'Me'),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -196,9 +234,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
     final related = widget.pack.qa.where((q) => q.module == m.no).toList();
     final practice = widget.pack.mcq.where((q) => q.module == m.no).length;
     final pct = Marks.progress['${m.no}'] ?? 0;
-    return Watermark(
-      text: widget.stamp,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(title: Text('Module ${m.no}')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           Text(m.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
@@ -232,15 +268,12 @@ class _ModuleScreenState extends State<ModuleScreen> {
                   style: FilledButton.styleFrom(backgroundColor: C.amber, foregroundColor: C.ink),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(pct == 0 ? 'Start module' : 'Continue module'),
-                  onPressed: () async {
-                    await Navigator.of(context)
-                        .push(MaterialPageRoute(builder: (_) => ModulePage(module: m, stamp: widget.stamp)));
-                    setState(() {});
-                  },
+                  onPressed: () => _open(Marks.at(m.no)),
                 ),
               ]),
             ),
             const SizedBox(height: 12),
+            ..._sections(m),
           ],
           for (var i = 0; i < m.lessons.length; i++)
             Padding(
@@ -268,28 +301,64 @@ class _ModuleScreenState extends State<ModuleScreen> {
           if (related.isNotEmpty)
             _tile(Icons.forum_outlined, 'Exam-style questions', '${related.length} questions with answers', () {
               Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => Watermark(
-                        text: widget.stamp,
-                        child: Scaffold(
+                  builder: (_) => Scaffold(
                           appBar: AppBar(title: Text('Module ${m.no} questions')),
                           body: QAList(items: related),
-                        ),
-                      )));
+                        )));
             }),
           if (practice > 0)
             _tile(Icons.check_box_outlined, 'Practice', '$practice multiple-choice questions', () {
               Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => Watermark(
-                        text: widget.stamp,
-                        child: Scaffold(
+                  builder: (_) => Scaffold(
                           appBar: AppBar(title: Text('Module ${m.no} practice')),
                           body: PracticeTab(pack: widget.pack, startModule: m.no),
-                        ),
-                      )));
+                        )));
             }),
         ]),
+      );
+  }
+
+  Future<void> _open(int at) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ModulePage(module: widget.module, start: at)));
+    if (mounted) setState(() {});
+  }
+
+  List<Widget> _sections(Module m) {
+    final t = Marks.titles(m.no);
+    if (t.isEmpty) return const [];
+    final done = Marks.done(m.no);
+    return [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(2, 6, 0, 8),
+        child: Text('Sections', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.deep)),
       ),
-    );
+      Container(
+        decoration: card(),
+        child: Column(children: [
+          for (var i = 0; i < t.length; i++)
+            InkWell(
+              onTap: () => _open(i),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                    border: i == 0 ? null : const Border(top: BorderSide(color: Color(0xFFEDF2F0)))),
+                child: Row(children: [
+                  SizedBox(
+                    width: 26,
+                    child: done.contains(i)
+                        ? const Icon(Icons.check_circle, color: C.teal, size: 20)
+                        : Text('$i', style: const TextStyle(color: C.muted, fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(t[i], style: const TextStyle(fontSize: 15))),
+                  const Icon(Icons.chevron_right, color: C.muted, size: 20),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 14),
+    ];
   }
 
   Widget _tile(IconData icon, String title, String sub, VoidCallback onTap) => Padding(
@@ -309,13 +378,13 @@ class _ModuleScreenState extends State<ModuleScreen> {
       );
 }
 
-/// Shows a module's full interactive page. The page is loaded from memory
-/// (never written to disk as HTML); printing, copying and the context menu
-/// are switched off inside the page, and FLAG_SECURE blocks screenshots.
+/// Reads a module one section at a time. The module page is loaded from
+/// memory with a phone layout layer (assets/reader_layer.html); the app's own
+/// bars move between sections. FLAG_SECURE blocks screenshots.
 class ModulePage extends StatefulWidget {
   final Module module;
-  final String stamp;
-  const ModulePage({super.key, required this.module, required this.stamp});
+  final int start;
+  const ModulePage({super.key, required this.module, this.start = 0});
   @override
   State<ModulePage> createState() => _ModulePageState();
 }
@@ -323,20 +392,28 @@ class ModulePage extends StatefulWidget {
 class _ModulePageState extends State<ModulePage> {
   late final WebViewController ctl;
   bool loading = true;
+  List<String> titles = [];
+  int at = 0;
+  double scale = Marks.scale;
   late final String base = 'https://module${widget.module.no}.academy.local/';
+  static String? _layer;
+
+  int get no => widget.module.no;
 
   @override
   void initState() {
     super.initState();
+    titles = Marks.titles(no);
+    at = widget.start;
     ctl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF7F5F0))
-      ..addJavaScriptChannel('Academy', onMessageReceived: (msg) {
-        final pct = int.tryParse(msg.message.replaceAll(RegExp(r'[^0-9]'), ''));
-        if (pct != null) Marks.setProgress(widget.module.no, pct.clamp(0, 100));
-      })
+      ..setBackgroundColor(Colors.white)
+      ..enableZoom(false)
+      ..addJavaScriptChannel('Academy', onMessageReceived: (msg) => _onMessage(msg.message))
       ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) {
+        onPageFinished: (_) async {
+          final go = at.clamp(0, titles.isEmpty ? 999 : titles.length - 1);
+          await ctl.runJavaScript('window.academyScale&&academyScale($scale);window.academyGo&&academyGo($go);');
           if (mounted) setState(() => loading = false);
         },
         onNavigationRequest: (req) {
@@ -349,23 +426,229 @@ class _ModulePageState extends State<ModulePage> {
           }
           return NavigationDecision.prevent;
         },
-      ))
-      ..loadHtmlString(widget.module.html, baseUrl: base);
+      ));
+    _load();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Watermark(
-      text: widget.stamp,
-      child: Scaffold(
-        appBar: AppBar(title: Text(widget.module.title, overflow: TextOverflow.ellipsis)),
-        body: Stack(children: [
-          WebViewWidget(controller: ctl),
-          if (loading) const Center(child: CircularProgressIndicator()),
+  Future<void> _load() async {
+    _layer ??= await rootBundle.loadString('assets/reader_layer.html');
+    var html = widget.module.html;
+    final i = html.toLowerCase().lastIndexOf('</body>');
+    html = i < 0 ? html + _layer! : html.substring(0, i) + _layer! + html.substring(i);
+    await ctl.loadHtmlString(html, baseUrl: base);
+  }
+
+  void _onMessage(String raw) {
+    Map<String, dynamic> m;
+    try {
+      final v = jsonDecode(raw);
+      if (v is! Map) return;
+      m = Map<String, dynamic>.from(v);
+    } catch (_) {
+      return;
+    }
+    switch (m['type']) {
+      case 'sections':
+        final t = List<String>.from(m['titles'] as List);
+        Marks.setTitles(no, t);
+        if (mounted) setState(() => titles = t);
+        break;
+      case 'at':
+        final i = (m['i'] as num).toInt();
+        Marks.setAt(no, i);
+        if (mounted) setState(() => at = i);
+        break;
+      case 'zoom':
+        final h = m['html'] as String? ?? '';
+        if (h.isNotEmpty) {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => ZoomPage(module: widget.module, inner: h)));
+        }
+        break;
+    }
+  }
+
+  Future<void> _go(int i) async {
+    if (i < 0 || i >= titles.length) return;
+    await ctl.runJavaScript('academyGo($i)');
+  }
+
+  Future<void> _next() async {
+    await Marks.markDone(no, at, titles.length);
+    if (at >= titles.length - 1) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    await _go(at + 1);
+  }
+
+  Future<void> _scale(double d) async {
+    scale = (scale + d).clamp(0.85, 1.4);
+    await Marks.setScale(scale);
+    await ctl.runJavaScript('academyScale($scale)');
+  }
+
+  void _contents() {
+    final done = Marks.done(no);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.92,
+        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(8, 8, 8, 24), children: [
+          Center(
+            child: Container(
+                width: 40, height: 4, decoration: BoxDecoration(color: C.line, borderRadius: BorderRadius.circular(2))),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+            child: Text('Contents · ${done.length} of ${titles.length} done',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.deep)),
+          ),
+          for (var i = 0; i < titles.length; i++)
+            ListTile(
+              selected: i == at,
+              selectedTileColor: C.tealSoft,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              leading: done.contains(i)
+                  ? const Icon(Icons.check_circle, color: C.teal)
+                  : CircleAvatar(
+                      radius: 12,
+                      backgroundColor: i == at ? C.teal : C.ground,
+                      child: Text('$i',
+                          style: TextStyle(fontSize: 11, color: i == at ? Colors.white : C.muted))),
+              title: Text(titles[i], style: TextStyle(fontWeight: i == at ? FontWeight.w700 : FontWeight.w400)),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _go(i);
+              },
+            ),
         ]),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = titles.length;
+    final last = n > 0 && at >= n - 1;
+    final title = n > 0 && at < n ? titles[at] : widget.module.title;
+    final doneCount = Marks.done(no).length;
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.module.title,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          Text(n == 0 ? 'Loading…' : 'Section $at of ${n - 1} · $title',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFFCFE3DF))),
+        ]),
+        actions: [
+          IconButton(tooltip: 'Smaller text', icon: const Icon(Icons.text_decrease), onPressed: () => _scale(-0.1)),
+          IconButton(tooltip: 'Larger text', icon: const Icon(Icons.text_increase), onPressed: () => _scale(0.1)),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(4),
+          child: LinearProgressIndicator(
+            value: n == 0 ? 0 : doneCount / n,
+            minHeight: 4,
+            color: C.amber,
+            backgroundColor: const Color(0x33FFFFFF),
+          ),
+        ),
+      ),
+      body: Stack(children: [
+        WebViewWidget(controller: ctl),
+        if (loading) const ColoredBox(color: Colors.white, child: Center(child: CircularProgressIndicator())),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.line))),
+          child: Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                onPressed: at > 0 ? () => _go(at - 1) : null,
+                icon: const Icon(Icons.chevron_left),
+                label: const Text('Previous'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                onPressed: n == 0 ? null : _contents,
+                icon: const Icon(Icons.list),
+                label: const Text('Contents'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                onPressed: n == 0 ? null : _next,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(last ? 'Finish' : 'Next'),
+                  Icon(last ? Icons.check : Icons.chevron_right, size: 20),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen view of one diagram, chart or table, with pinch zoom.
+/// Turn the phone sideways for more room.
+class ZoomPage extends StatefulWidget {
+  final Module module;
+  final String inner;
+  const ZoomPage({super.key, required this.module, required this.inner});
+  @override
+  State<ZoomPage> createState() => _ZoomPageState();
+}
+
+class _ZoomPageState extends State<ZoomPage> {
+  late final WebViewController ctl;
+
+  @override
+  void initState() {
+    super.initState();
+    final styles = RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false)
+        .allMatches(widget.module.html)
+        .map((m) => m.group(0))
+        .join();
+    final page = '<!DOCTYPE html><html class="ea"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=6, user-scalable=yes">'
+        '$styles<style>@media print{body{display:none}} body{margin:0;padding:12px;background:#fff!important}'
+        'svg{width:100%!important;height:auto!important;max-width:none!important;min-width:0!important}img{width:100%;height:auto}'
+        '.tablewrap{overflow:visible!important;border:0!important}table{font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #DCE6E3;vertical-align:top;text-align:left}'
+        'th{background:#E3F0ED}.cap{color:#4A5D5C;font-size:14px}</style></head>'
+        '<body>${widget.inner}</body></html>';
+    ctl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.disabled)
+      ..setBackgroundColor(Colors.white)
+      ..enableZoom(true)
+      ..setNavigationDelegate(NavigationDelegate(
+          onNavigationRequest: (r) => r.url.startsWith('about:') || r.url.startsWith('data:')
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent))
+      ..loadHtmlString(page, baseUrl: 'https://zoom.academy.local/');
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(title: const Text('Pinch to zoom · turn sideways for more room', style: TextStyle(fontSize: 14))),
+        body: WebViewWidget(controller: ctl),
+      );
 }
 
 class LessonScreen extends StatefulWidget {
@@ -385,9 +668,7 @@ class _LessonScreenState extends State<LessonScreen> {
     final lessons = widget.module.lessons;
     final l = lessons[i];
     Marks.markRead(l.id);
-    return Watermark(
-      text: widget.stamp,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(title: Text('Lesson ${i + 1} of ${lessons.length}')),
         body: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
           Text(l.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
@@ -406,8 +687,7 @@ class _LessonScreenState extends State<LessonScreen> {
               Expanded(child: FilledButton(onPressed: () => setState(() => i++), child: const Text('Next lesson'))),
           ]),
         ]),
-      ),
-    );
+      );
   }
 }
 
