@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -23,6 +24,9 @@ class Env {
   static const configUrl = String.fromEnvironment('CONFIG_URL',
       defaultValue:
           'https://raw.githubusercontent.com/krsaurav0010-del/ecsc-rubber-training-app/academy-data/config.json');
+
+  /// Version of the encrypted course pack built into the app (assets/pack.bin).
+  static const bundledPackVersion = 4;
 
   /// Ed25519 public key of the admin tool (base64, 32 bytes).
   static const publicKey = String.fromEnvironment('LICENSE_PUBLIC_KEY',
@@ -211,10 +215,25 @@ class Store {
     return Pack.fromJson(jsonDecode(json) as Map<String, dynamic>);
   }
 
+  /// Opens the newest content available: a downloaded update if it is newer
+  /// than the pack built into the app, otherwise the built-in pack.
   static Future<Pack?> open(List<int> master) async {
     final f = await _file();
-    if (!await f.exists()) return null;
-    return decrypt(await f.readAsBytes(), master, await packVersion());
+    final have = await packVersion();
+    if (await f.exists() && have > Env.bundledPackVersion) {
+      try {
+        return await decrypt(await f.readAsBytes(), master, have);
+      } catch (_) {
+        await wipePack();
+      }
+    }
+    final data = await rootBundle.load('assets/pack.bin');
+    return decrypt(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), master, Env.bundledPackVersion);
+  }
+
+  static Future<int> bestVersion() async {
+    final have = await packVersion();
+    return have > Env.bundledPackVersion && await hasPack() ? have : Env.bundledPackVersion;
   }
 }
 

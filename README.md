@@ -14,7 +14,7 @@ Android app (Flutter). No backend: phones are unlocked with signed codes.
 1. The app shows a **Phone ID**. The customer pays by UPI and sends name, Phone ID and UTR on WhatsApp.
 2. You make an **unlock code** in the private admin tool (`academy-admin-tool.html`, kept off GitHub).
    The code is signed with your secret key, works only on that Phone ID, and has an end date.
-3. The customer pastes the code; the app checks the signature and downloads the encrypted content.
+3. The customer pastes the code; the app checks the signature and opens the encrypted course built into the app (`app/assets/pack.bin`).
 
 The app must reach `config.json` at least every `offlineDays` days. Phone IDs listed in `revoked`
 are switched off at their next check.
@@ -23,8 +23,9 @@ are switched off at their next check.
 
 - **Change price, UPI, QR, notice:** admin tool > App settings > Make config.json, then paste it into
   `config.json` on the `academy-data` branch.
-- **Update content:** admin tool > Content > build `pack-vN.bin`, upload it to `academy-data/packs/`,
-  then set Content version and Content pack link in App settings.
+- **Update content:** the course ships inside the app. To change it, build a new `pack.bin` (admin tool > Content),
+  replace `app/assets/pack.bin`, raise `bundledPackVersion` in `app/lib/core/license.dart`, and rebuild. (Optional: an
+  over-the-air update can still be published with Content version and Content pack link in App settings.)
 - **New app version:** push to `academy-app` (or run workflow 2). Put the new build number in
   `latestBuild` and the release link in `apkUrl`.
 

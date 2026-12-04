@@ -174,9 +174,10 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
 
   Future<void> _loadContent(bool silent) async {
     final master = license!.master;
-    final have = await Store.packVersion();
+    // The course is built into the app; download only if settings offer a newer pack.
+    final have = await Store.bestVersion();
     final want = config.contentVersion;
-    if (online && want > 0 && config.packUrl.isNotEmpty && (want != have || !await Store.hasPack())) {
+    if (online && want > have && config.packUrl.isNotEmpty) {
       if (!silent) _set(Phase.syncing);
       try {
         final bytes = await Remote.download(config.packUrl);
@@ -196,10 +197,7 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
       await Store.wipePack();
     }
     pack = null;
-    if (!silent) {
-      _set(Phase.error,
-          online ? 'Could not download the course content. Please try again.' : 'Connect to the internet to download the course content.');
-    }
+    if (!silent) _set(Phase.error, 'Could not open the course content. Please reinstall the app from the official link.');
   }
 
   Future<void> _onUnlocked(License lic) async {
