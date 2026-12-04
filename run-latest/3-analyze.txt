@@ -7,4 +7,4 @@ warning • The URI 'package:flutter_lints/flutter.yaml' included in '/home/runn
 warning • A value for optional parameter 'dark' isn't ever given. Try removing the unused parameter • lib/screens/access_screens.dart:29:46 • unused_element_parameter
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/home.dart:3:1 • deprecated_member_use
 
-6 issues found. (ran in 7.4s)
+6 issues found. (ran in 6.3s)
