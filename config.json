@@ -1,0 +1,18 @@
+{
+  "appName": "Elastomer Academy",
+  "price": "",
+  "upiId": "",
+  "whatsapp": "",
+  "qrUrl": "",
+  "support": "",
+  "plans": "",
+  "notice": "",
+  "contentVersion": 1,
+  "packUrl": "https://raw.githubusercontent.com/krsaurav0010-del/ecsc-rubber-training-app/academy-data/packs/pack-v1.bin",
+  "latestBuild": 0,
+  "minBuild": 0,
+  "apkUrl": "",
+  "offlineDays": 30,
+  "allowedCerts": [],
+  "revoked": []
+}
