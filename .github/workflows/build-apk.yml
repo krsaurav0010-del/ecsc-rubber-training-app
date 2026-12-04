@@ -83,9 +83,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter build apk --release --obfuscate --split-debug-info=build/symbols \
-            --build-number="$BUILD_NUMBER" \
-            --build-name="$VERSION_NAME" 2>&1 | tee ../logs/4-build.txt
+          for attempt in 1 2 3; do
+            flutter build apk --release --obfuscate --split-debug-info=build/symbols \
+              --build-number="$BUILD_NUMBER" \
+              --build-name="$VERSION_NAME" 2>&1 | tee ../logs/4-build.txt && break
+            echo "Build attempt $attempt failed; retrying (network hiccups are common)"; sleep 20
+            [ "$attempt" = 3 ] && exit 1
+          done
 
       - name: Sign with your key
         env:
