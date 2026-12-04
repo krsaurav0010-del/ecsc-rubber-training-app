@@ -9,9 +9,9 @@
   "notice": "",
   "contentVersion": 3,
   "packUrl": "https://raw.githubusercontent.com/krsaurav0010-del/ecsc-rubber-training-app/academy-data/packs/pack-v3.bin",
-  "latestBuild": 4,
+  "latestBuild": 6,
   "minBuild": 0,
-  "apkUrl": "https://github.com/krsaurav0010-del/ecsc-rubber-training-app/releases/download/academy-build-4/app-build-4.apk",
+  "apkUrl": "https://github.com/krsaurav0010-del/ecsc-rubber-training-app/releases/download/academy-build-6/app-build-6.apk",
   "offlineDays": 30,
   "allowedCerts": [],
   "revoked": []
