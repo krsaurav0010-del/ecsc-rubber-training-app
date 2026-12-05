@@ -44,9 +44,9 @@ class AppConfig {
 
   String get appName => _s('appName', 'Elastomer Academy');
   String get price => _s('price');
-  String get upiId => _s('upiId');
+  String get upiId => _s('upiId', 'sauravd.d55-1@okhdfcbank');
   String get qrUrl => _s('qrUrl');
-  String get whatsapp => _s('whatsapp').replaceAll(RegExp(r'[^0-9]'), '');
+  String get whatsapp => _s('whatsapp', '917726013718').replaceAll(RegExp(r'[^0-9]'), '');
   String get support => _s('support');
   String get notice => _s('notice');
   String get plans => _s('plans');

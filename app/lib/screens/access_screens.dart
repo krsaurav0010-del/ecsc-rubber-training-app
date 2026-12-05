@@ -241,15 +241,16 @@ class _ActivationScreenState extends State<ActivationScreen> {
           Text(c.plans, style: const TextStyle(fontSize: 14, height: 1.5)),
           const SizedBox(height: 10),
         ],
-        if (c.qrUrl.isNotEmpty)
-          Center(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.network(c.qrUrl, width: 230, height: 230, fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox(
-                      height: 60, child: Center(child: Text('QR could not load. Use the UPI ID below.')))),
-            ),
+        Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: c.qrUrl.isNotEmpty
+                ? Image.network(c.qrUrl, width: 230, height: 230, fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                        height: 60, child: Center(child: Text('QR could not load. Use the UPI ID below.'))))
+                : Image.asset('assets/payment_qr.jpg', width: 230, height: 230, fit: BoxFit.contain),
           ),
+        ),
         if (c.upiId.isNotEmpty)
           Row(children: [
             Expanded(child: SelectableText('UPI ID: ${c.upiId}', style: const TextStyle(fontSize: 15))),
@@ -258,9 +259,6 @@ class _ActivationScreenState extends State<ActivationScreen> {
               onPressed: () => Clipboard.setData(ClipboardData(text: c.upiId)),
             ),
           ]),
-        if (c.qrUrl.isEmpty && c.upiId.isEmpty)
-          const Text('Payment details will appear here. Please connect to the internet.',
-              style: TextStyle(color: C.muted)),
         if (c.notice.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(c.notice, style: const TextStyle(fontSize: 14, height: 1.5, color: C.muted)),

@@ -23,3 +23,4 @@ flutter:
   assets:
     - assets/reader_layer.html
     - assets/pack.bin
+    - assets/payment_qr.jpg
